@@ -1,290 +1,96 @@
-# BLIP Fine-Tuning for Image Captioning (`train_blip_h5.py`)
+# Comparative Study of Vision-Language Models for Fashion Description Generation
 
-A production-grade, single-file training script for fine-tuning [BLIP](https://huggingface.co/Salesforce/blip-image-captioning-base) on image captioning tasks using HDF5 datasets. Designed for air-gapped GPU clusters with full offline support.
+A repository that captures the pipeline, experiments, and evaluation infrastructure needed to fine-tune and benchmark two vision-language captioning backbones—BLIP and OFA—on the FashionGen dataset.
 
----
+## Repository layout
 
-## Features
-
-- **Full fine-tuning** — all parameters trainable by default
-- **LoRA support** — parameter-efficient fine-tuning via [PEFT](https://github.com/huggingface/peft)
-- **Multi-GPU training** — via PyTorch DDP (`torchrun`)
-- **Fully offline** — two-step workflow for air-gapped GPU clusters
-- **Comprehensive evaluation metrics**: CIDEr, METEOR, ROUGE-L, BLEU-1–4, CLIPScore, BERTScore
-- **Mixed precision** — bfloat16 AMP for faster training on modern GPUs
-- **Performance-optimized** — fast image decoding, prefetching, `cudnn.benchmark`, `torch.compile` support
-
----
+- `train_blip_h5.py` / `train_ofa_h5.py`: standalone, production-grade training scripts that work offline via pre-downloaded models.
+- `BLIP/` and `OFA/`: experiment-specific guides, config references, and logs for the corresponding backbone. See [BLIP/readme.md](BLIP/readme.md) and [OFA/readme.md](OFA/readme.md) for detailed cluster recipes.
+- `runs_results/`: saved metrics and evaluations for every tuning strategy and run.
+- `offline_models/`: locally cached checkpoints for the captioning models and metric backbones (RoBERTa, CLIP, open_clip).
 
 ## Requirements
 
-```bash
-pip install torch torchvision transformers accelerate h5py pillow numpy tqdm
-pip install pycocotools pycocoevalcap
-pip install bert-score torchmetrics open_clip_torch
-pip install peft                  # optional: LoRA support
-pip install pillow-simd           # optional: AVX2-accelerated image ops
-```
-
----
-
-## Offline Workflow (Air-Gapped Clusters)
-
-Training on GPU clusters without internet access requires a two-step setup.
-
-### Step 1 — Download models (requires internet)
-
-Run this on any machine with internet access:
+Install the common dependencies once per environment (GPU-enabled with CUDA 11.8 recommended):
 
 ```bash
-python train_blip_h5.py --download_models \
-    --offline_models_dir ./offline_models \
-    --model_name Salesforce/blip-image-captioning-base
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118
+pip install numpy h5py pillow tqdm transformers accelerate huggingface_hub
+pip install pycocotools pycocoevalcap bert-score torchmetrics open_clip_torch
+pip install peft pillow-simd           # optional: LoRA and faster JPEG
 ```
 
-This creates the following directory structure:
+OFA also requires the custom fork of `transformers` described in [OFA/readme.md](OFA/readme.md) because the stock release does not register `OFAForConditionalGeneration`.
 
-```
-offline_models/
-├── blip-image-captioning-base/    # BLIP model + processor
-├── roberta-large/                 # BERTScore backbone
-├── clip-vit-base-patch32/         # CLIPScore (HF CLIP)
-└── open_clip_ViT-B-32.bin         # CLIPScore (open_clip weights)
-```
+## Offline workflow (air-gapped clusters)
 
-Transfer this folder to your GPU cluster.
+1. Download every model once on an internet-connected machine:
 
-### Step 2 — Train on GPU cluster (no internet needed)
+   ```bash
+   python train_<backbone>_h5.py --download_models \
+     --offline_models_dir ./offline_models \
+     --model_name <model-id>
+   ```
 
-```bash
-torchrun --standalone --nproc_per_node=8 train_blip_h5.py \
-    --train_h5 train.h5 \
-    --val_h5 val.h5 \
-    --offline_models_dir ./offline_models
-```
+   The script saves the captioning backbone plus RoBERTa, HF CLIP, and open_clip weights under `offline_models/` (SPICE is intentionally disabled).
 
----
+2. Copy FashionGen HDF5 files into RAM (`/dev/shm`) on the compute node, set `HF_DATASETS_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`, and launch training via `torchrun` or `python` as shown in the per-model guides.
 
-## HDF5 Data Format
+## Data format
 
-Your HDF5 files must contain at minimum one image dataset and the caption metadata columns.
-
-**Default expected columns:**
+FashionGen HDF5 files must include at least one image tensor and the metadata fields that are later concatenated into captions (`category`, `subcategory`, `gender`, `department`, `composition`, `description`).
 
 | Column | Description |
-|---|---|
-| `images` (or similar) | Image data — JPEG/PNG bytes, raw HWC, or CHW uint8 arrays |
-| `input_category` | Product/item category |
-| `input_subcategory` | Subcategory |
+| --- | --- |
+| `images` | JPEG/PNG bytes or raw uint8 arrays |
+| `input_category` | Product category |
+| `input_subcategory` | Product subcategory |
 | `input_gender` | Gender label |
 | `input_department` | Department |
 | `input_composition` | Material/composition |
-| `input_description` | Free-text description |
+| `input_description` | Free-form description |
 
-The six metadata columns are concatenated into a single caption string at runtime:
+Passing `--image_key` and `--caption_keys` lets you adapt this loader to custom column names.
 
-```
-category: X, subcategory: Y, gender: Z, department: W, composition: C, description: D
-```
+## Running BLIP
 
-To use different column names, pass `--image_key` and `--caption_keys`:
+The BLIP script supports full fine-tuning, LoRA, mixed precision, multi-GPU DDP, and offline evaluation (CIDEr, METEOR, ROUGE-L, BLEU-1–4, BERTScore, CLIPScore). Run training via `torchrun --standalone --nproc_per_node=<gpus> train_blip_h5.py ...` and refer to [BLIP/readme.md](BLIP/readme.md) for cluster specific commands, pre- and post-training checks, and tuning strategies.
 
-```bash
-python train_blip_h5.py \
-    --train_h5 train.h5 --val_h5 val.h5 \
-    --image_key my_images \
-    --caption_keys title color material description
-```
+## Running OFA
 
----
+OFA mirrors the BLIP pipeline but adds the requirement to install the OFA forked `transformers` package and exposes FrozenEncoder / LoRA modes in addition to full fine-tuning. The commands look very similar (`torchrun ... train_ofa_h5.py ...`); consult [OFA/readme.md](OFA/readme.md) for the preparation steps, evaluation-only modes, and recommended resource allocation on MLP/Edinburgh clusters.
 
-## Usage Examples
+## Shared CLI arguments
 
-### Single-GPU training
+The training scripts accept a consistent set of flags for epochs, batch size, learning rate, scheduler warmup, LoRA hyperparameters, mixed precision (`--no_amp`), and generation settings (`--gen_max_new_tokens`, `--gen_num_beams`, `--conditional_prompt`). Use `--max_train_items` / `--max_val_items` for debugging subsets and `--resume_from` to pick up from a checkpoint.
 
-```bash
-python train_blip_h5.py \
-    --train_h5 train.h5 \
-    --val_h5 val.h5 \
-    --epochs 3 \
-    --batch_size 32 \
-    --lr 1e-5
-```
-
-### Multi-GPU training (8 GPUs)
-
-```bash
-torchrun --standalone --nproc_per_node=8 train_blip_h5.py \
-    --train_h5 train.h5 \
-    --val_h5 val.h5 \
-    --batch_size 32 \
-    --epochs 5 \
-    --lr 1e-5 \
-    --h5_in_memory
-```
-
-> **Tip:** Use `--h5_in_memory` on multi-GPU runs to load the entire HDF5 file into RAM, avoiding filesystem contention across workers.
-
-### LoRA fine-tuning
-
-```bash
-python train_blip_h5.py \
-    --train_h5 train.h5 \
-    --val_h5 val.h5 \
-    --use_lora \
-    --lora_r 16 \
-    --lora_alpha 32 \
-    --lora_dropout 0.05
-```
-
-### Resume from checkpoint
-
-```bash
-python train_blip_h5.py \
-    --train_h5 train.h5 \
-    --val_h5 val.h5 \
-    --resume_from ./blip-image-captioning-base_FullFineTune_20240101_120000/ckpt_epoch2.pt
-```
-
----
-
-## All Arguments
-
-### Offline Models
-
-| Argument | Default | Description |
-|---|---|---|
-| `--download_models` | — | Download all models to `--offline_models_dir` and exit |
-| `--offline_models_dir` | `./offline_models` | Local directory for pre-downloaded models |
-
-### Data
-
-| Argument | Default | Description |
-|---|---|---|
-| `--train_h5` | required | Path to training HDF5 file |
-| `--val_h5` | required | Path to validation HDF5 file |
-| `--image_key` | auto-detected | HDF5 key for the image dataset |
-| `--caption_keys` | 6 default columns | HDF5 column names to concatenate as caption |
-| `--h5_in_memory` | false | Load entire HDF5 into RAM (recommended for multi-GPU) |
-| `--max_train_items` | None | Limit training samples (useful for debugging) |
-| `--max_val_items` | None | Limit validation samples |
-
-### Model
-
-| Argument | Default | Description |
-|---|---|---|
-| `--model_name` | `Salesforce/blip-image-captioning-base` | HuggingFace model ID or local path |
-| `--resume_from` | None | Path to a `.pt` checkpoint to resume training |
-
-### Training
-
-| Argument | Default | Description |
-|---|---|---|
-| `--epochs` | `3` | Number of training epochs |
-| `--batch_size` | `32` | Per-GPU batch size |
-| `--num_workers` | `8` | DataLoader worker processes |
-| `--lr` | `1e-5` | Peak learning rate |
-| `--weight_decay` | `0.01` | AdamW weight decay |
-| `--warmup_ratio` | `0.03` | Fraction of steps for cosine warmup |
-| `--grad_accum` | `1` | Gradient accumulation steps |
-| `--max_grad_norm` | `1.0` | Gradient clipping norm |
-| `--max_text_len` | `64` | Maximum tokenized caption length |
-| `--resize` | None | Resize images to N×N before processing |
-| `--no_amp` | false | Disable bfloat16 AMP (use full float32) |
-| `--use_compile` | false | Enable `torch.compile` (PyTorch 2.0+) |
-| `--seed` | `42` | Random seed |
-| `--log_every` | `20` | Log training stats every N optimizer steps |
-
-### Generation (evaluation)
-
-| Argument | Default | Description |
-|---|---|---|
-| `--gen_max_new_tokens` | `32` | Max tokens to generate per caption |
-| `--gen_num_beams` | `3` | Beam search width |
-| `--conditional_prompt` | None | Optional text prompt prepended during generation |
-
-### LoRA Configuration
-
-| Argument | Default | Description |
-|---|---|---|
-| `--use_lora` | false | Enable LoRA fine-tuning |
-| `--lora_r` | `8` | LoRA rank (higher = more capacity) |
-| `--lora_alpha` | `16` | LoRA scaling factor (typically `2 × r`) |
-| `--lora_dropout` | `0.1` | LoRA dropout probability |
-| `--lora_target_modules` | `q_proj v_proj` | Attention modules to apply LoRA to |
-| `--lora_bias` | `none` | Bias training: `none`, `all`, or `lora_only` |
-
----
-
-## Output Structure
-
-Each run creates a timestamped output directory:
-
-```
-blip-image-captioning-base_FullFineTune_20240101_120000/
-├── ckpt_epoch1.pt
-├── ckpt_epoch2.pt
-├── ckpt_epoch3.pt
-└── metrics.json
-```
-
-`metrics.json` records per-epoch training loss, timing, VRAM usage, and all evaluation metrics:
-
-```json
-{
-  "model_name": "Salesforce/blip-image-captioning-base",
-  "fine_tuning_strategy": "FullFineTune",
-  "epochs": {
-    "epoch_1": {
-      "train_loss": 2.3456,
-      "train_time_sec": 1820.5,
-      "eval_time_sec": 312.1,
-      "peak_vram_gb": 18.4,
-      "metrics": {
-        "BLEU_1": 0.412,
-        "BLEU_4": 0.183,
-        "METEOR": 0.271,
-        "ROUGE_L": 0.389,
-        "CIDEr": 0.952,
-        "BERTScore_F1": 0.871,
-        "CLIPScore": 24.6
-      }
-    }
-  }
-}
-```
-
----
-
-## Evaluation Metrics
+## Evaluation metrics
 
 | Metric | Library | Notes |
-|---|---|---|
-| BLEU-1 to BLEU-4 | `pycocoevalcap` | N-gram precision |
-| METEOR | `pycocoevalcap` | Unigram alignment with stemming |
-| ROUGE-L | `pycocoevalcap` | Longest common subsequence F1 |
-| CIDEr | `pycocoevalcap` | Consensus-based caption similarity |
-| BERTScore (P/R/F1) | `bert-score` | Semantic similarity via RoBERTa-large |
-| CLIPScore | `torchmetrics` / `open_clip` | Vision-language alignment |
-| SPICE | — | **Disabled** — requires Java and internet access |
+| --- | --- | --- |
+| BLEU-1 … BLEU-4 | `pycocoevalcap` | n-gram precision |
+| METEOR | `pycocoevalcap` | accounts for stemming |
+| ROUGE-L | `pycocoevalcap` | longest common subsequence F1 |
+| CIDEr | `pycocoevalcap` | consensus-based similarity |
+| BERTScore (P/R/F1) | `bert-score` | semantic matching with RoBERTa-large |
+| CLIPScore | `torchmetrics` + `open_clip_torch` | vision-language alignment |
 
-All metrics are computed offline using locally cached models.
+SPICE is disabled in both scripts because it requires Java/internet access.
 
----
+## Output directories
 
-## Performance Tips
+Each run produces a timestamped folder such as `blip-image-captioning-base_FullFineTune_YYYYMMDD_HHMMSS/` containing epoch checkpoints (`ckpt_epochN.pt`) and `metrics.json` with training loss, evaluation timing, peak VRAM, and all metric values. Keep these folders with the mode-specific logs under `runs_results/` for later comparison.
 
-- Use `--h5_in_memory` on shared-storage clusters to avoid I/O bottlenecks during multi-GPU training.
-- Increase `--num_workers` (e.g., `16`) on machines with many CPU cores.
-- Use `--grad_accum` to simulate larger batch sizes without increasing VRAM (e.g., `--batch_size 16 --grad_accum 4` ≈ effective batch of 64).
-- Enable `--use_compile` on PyTorch 2.0+ for ~10–20% speedup after an initial compilation overhead.
-- For fast iteration and debugging, use `--max_train_items 1000 --max_val_items 200`.
+## Performance tips
 
----
+- Use `--h5_in_memory` when running on multi-GPU setups so every worker reads from RAM instead of NFS.
+- Raise `--num_workers` on machines with many CPU cores (e.g., 16) to reduce data loading latency.
+- Combine smaller batches with `--grad_accum` to simulate larger global batches without hitting VRAM limits.
+- Enable `--use_compile` (PyTorch 2.0+) after the first epoch to benefit from runtime graph fusion.
 
-## Notes
+## Additional resources
 
-- **SPICE is disabled** — it requires a Java runtime and downloads files at runtime, making it incompatible with offline GPU clusters.
-- On Linux, DataLoader workers use `fork` for faster startup and shared memory access.
-- The validation DataLoader uses `2× batch_size` since no gradients are required, making evaluation faster.
-- Checkpoint files include optimizer and scheduler state, enabling exact training resumption.
+- [BLIP guide](BLIP/readme.md)
+- [OFA guide](OFA/readme.md)
+- `runs_results/` for logged metrics per strategy
+- `offline_models/` for cached checkpoints
