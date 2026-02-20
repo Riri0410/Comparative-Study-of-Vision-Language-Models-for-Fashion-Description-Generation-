@@ -1,0 +1,24 @@
+{
+  "checkpoint": "/home/s2891817/blip_fashiongen/dataset/blip-image-captioning-base_FullFineTune_20260219_043401/ckpt_epoch3.pt",
+  "epoch": 3,
+  "strategy": "FullFineTune",
+  "freeze_encoder": false,
+  "val_h5": "/dev/shm/val.h5",
+  "timestamp": "20260219_073641",
+  "gen_time_sec": 1162.04,
+  "metric_time_sec": 940.67,
+  "metrics": {
+    "num_samples": 32528,
+    "BLEU_1": 0.354307,
+    "BLEU_2": 0.270938,
+    "BLEU_3": 0.230674,
+    "BLEU_4": 0.204232,
+    "METEOR": 0.195087,
+    "ROUGE_L": 0.402354,
+    "CIDEr": 0.651064,
+    "BERTScore_P": 0.940053,
+    "BERTScore_R": 0.909951,
+    "BERTScore_F1": 0.92457,
+    "CLIPScore": 28.754213
+  }
+}

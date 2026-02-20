@@ -1,0 +1,22 @@
+{
+  "model_name": "Salesforce/blip-image-captioning-base",
+  "fine_tuning_strategy": "FullFineTune",
+  "freeze_encoder": false,
+  "epochs": {
+    "epoch_1": {
+      "train_loss": 1.295476,
+      "train_time_sec": 1507.83,
+      "eval_skipped": true
+    },
+    "epoch_2": {
+      "train_loss": 0.470346,
+      "train_time_sec": 1500.94,
+      "eval_skipped": true
+    },
+    "epoch_3": {
+      "train_loss": 0.422917,
+      "train_time_sec": 1500.95,
+      "eval_skipped": true
+    }
+  }
+}
