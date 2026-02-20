@@ -1,0 +1,31 @@
+{
+  "model_name": "OFA-Sys/ofa-base",
+  "fine_tuning_strategy": "FullFineTune",
+  "epochs": {
+    "epoch_1": {
+      "train_loss": 4.447916,
+      "train_time_sec": 1608.9,
+      "eval_skipped": true
+    },
+    "epoch_2": {
+      "train_loss": 2.353436,
+      "train_time_sec": 1599.53,
+      "eval_skipped": true
+    },
+    "epoch_3": {
+      "train_loss": 2.225702,
+      "train_time_sec": 1591.66,
+      "eval_skipped": true
+    },
+    "epoch_4": {
+      "train_loss": 2.176237,
+      "train_time_sec": 1590.8,
+      "eval_skipped": true
+    },
+    "epoch_5": {
+      "train_loss": 2.163991,
+      "train_time_sec": 1591.12,
+      "eval_skipped": true
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "checkpoint": "/home/s2891817/blip_fashiongen/dataset/ofa-base_LoRA_20260219_201433/ckpt_epoch5_merged.pt",
+  "epoch": 5,
+  "strategy": "LoRA_merged",
+  "freeze_encoder": false,
+  "use_lora": false,
+  "val_h5": "/dev/shm/val.h5",
+  "timestamp": "20260219_232523",
+  "gen_time_sec": 971.09,
+  "metric_time_sec": 349.27,
+  "metrics": {
+    "num_samples": 32528,
+    "BLEU_1": 0.098015,
+    "BLEU_2": 0.0345,
+    "BLEU_3": 0.014928,
+    "BLEU_4": 0.005734,
+    "METEOR": 0.069118,
+    "ROUGE_L": 0.188814,
+    "CIDEr": 0.002525,
+    "SPICE": null,
+    "BERTScore_P": 0.866596,
+    "BERTScore_R": 0.825374,
+    "BERTScore_F1": 0.845366,
+    "CLIPScore": 26.980925
+  }
+}

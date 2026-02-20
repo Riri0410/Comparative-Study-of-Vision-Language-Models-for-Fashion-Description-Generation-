@@ -1,0 +1,31 @@
+{
+  "model_name": "OFA-Sys/ofa-base",
+  "fine_tuning_strategy": "FrozenEncoder",
+  "epochs": {
+    "epoch_1": {
+      "train_loss": 4.942646,
+      "train_time_sec": 654.75,
+      "eval_skipped": true
+    },
+    "epoch_2": {
+      "train_loss": 2.666447,
+      "train_time_sec": 643.38,
+      "eval_skipped": true
+    },
+    "epoch_3": {
+      "train_loss": 2.489658,
+      "train_time_sec": 643.37,
+      "eval_skipped": true
+    },
+    "epoch_4": {
+      "train_loss": 2.42252,
+      "train_time_sec": 641.7,
+      "eval_skipped": true
+    },
+    "epoch_5": {
+      "train_loss": 2.40687,
+      "train_time_sec": 645.13,
+      "eval_skipped": true
+    }
+  }
+}
